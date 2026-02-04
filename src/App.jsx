@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingBag, X, Menu, Search, Star, ArrowRight, ShieldCheck, Zap, Truck, AlertCircle, CheckCircle, Loader2, Play, Lock, Mail, Phone, MapPin, User, LayoutDashboard, Package, Settings, LogOut, TrendingUp, DollarSign, Activity, Calendar, Plus, Trash2, Edit } from 'lucide-react';
+import { ShoppingBag, X, Menu, Search, Star, ArrowRight, ShieldCheck, Zap, Truck, AlertCircle, CheckCircle, Loader2, Play, Lock, Mail, Phone, MapPin, User, LayoutDashboard, Package, Settings, LogOut, TrendingUp, DollarSign, Activity, Calendar, Plus, Trash2, Edit, ChevronRight } from 'lucide-react';
 
 const CATEGORIES = ["Todos", "Audio", "Periféricos", "Wearables", "Home", "Office"];
 
 // --- DADOS DE FALLBACK (Modo Demo) ---
-// Usado quando o backend Python não está rodando (ex: GitHub Pages)
 const MOCK_PRODUCTS = [
     { id: 1, name: "Lumina Noise Cancel", price: 1299.00, category: "Audio", description: "Imersão total com cancelamento de ruído adaptativo e 30h de bateria.", rating: 4.8 },
     { id: 2, name: "K-Type Mechanical", price: 850.00, category: "Periféricos", description: "Switches táteis silenciosos em um corpo de alumínio aeroespacial.", rating: 4.9 },
@@ -193,6 +192,10 @@ const CartDrawer = ({ isOpen, onClose, items, onRemove, onCheckout }) => {
 export default function App() {
   const [cart, setCart] = useState([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
+  
+  // Estado para os produtos locais (usado no modo Demo/GitHub Pages para não perder dados)
+  const [localProducts, setLocalProducts] = useState(MOCK_PRODUCTS); 
+
   const [activeCategory, setActiveCategory] = useState("Todos");
   const [products, setProducts] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -204,8 +207,6 @@ export default function App() {
   const [editingProduct, setEditingProduct] = useState(null);
   
   const [toasts, setToasts] = useState([]);
-  const [email, setEmail] = useState("");
-  const [isSubscribing, setIsSubscribing] = useState(false);
 
   const addToast = (message, type = 'success') => {
     const id = Date.now();
@@ -227,39 +228,37 @@ export default function App() {
       setProducts(data);
       setIsDemoMode(false);
     } catch (err) {
-      console.warn("Backend não detectado. Ativando Modo Demo.");
+      if (!isDemoMode && isLoading) console.warn("Backend não detectado. Ativando Modo Demo.");
       setIsDemoMode(true);
-      // Fallback para dados Mockados
+      const source = localProducts; 
       const filtered = activeCategory === "Todos" 
-        ? MOCK_PRODUCTS 
-        : MOCK_PRODUCTS.filter(p => p.category === activeCategory);
+        ? source 
+        : source.filter(p => p.category === activeCategory);
       setProducts(filtered);
-      // Se for a primeira vez carregando, avisa o usuário
-      if (isLoading) addToast("Modo Demo: Backend não detectado", "warning");
+      if (isLoading) addToast("Modo Demo: Backend Offline", "warning");
     } finally {
       setIsLoading(false);
     }
   };
 
-  useEffect(() => { fetchProducts(); }, [activeCategory]);
+  useEffect(() => { fetchProducts(); }, [activeCategory, localProducts]);
 
-  // Actions (Demo-Aware)
   const handleCRUD = async (action, payload) => {
     if (isDemoMode) {
-      addToast("Ação simulada (Modo Demo)", "info");
+      addToast("Ação local (Modo GitHub Pages)", "info");
+      let updatedList = [...localProducts];
       if (action === 'create') {
-         setProducts([...products, { ...payload, id: Date.now() }]);
-         setIsProductModalOpen(false);
+         updatedList.push({ ...payload, id: Date.now() });
       } else if (action === 'update') {
-         setProducts(products.map(p => p.id === payload.id ? payload : p));
-         setIsProductModalOpen(false);
+         updatedList = updatedList.map(p => p.id === payload.id ? payload : p);
       } else if (action === 'delete') {
-         setProducts(products.filter(p => p.id !== payload));
+         updatedList = updatedList.filter(p => p.id !== payload);
       }
+      setLocalProducts(updatedList);
+      setIsProductModalOpen(false);
       return;
     }
 
-    // Lógica real de API (igual antes)
     try {
       let url = 'http://127.0.0.1:5000/api/products';
       let options = { headers: { 'Content-Type': 'application/json' } };
@@ -290,8 +289,19 @@ export default function App() {
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-900 selection:bg-emerald-500 selection:text-white relative">
       <div className="fixed top-0 right-0 p-4 z-[100] flex flex-col gap-2 pointer-events-none"><div className="pointer-events-auto flex flex-col gap-2">{toasts.map(toast => (<Toast key={toast.id} message={toast.message} type={toast.type} onClose={() => removeToast(toast.id)} />))}</div></div>
-      <AdminLoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} onLogin={() => { setIsAdmin(true); addToast("Login realizado!", "success"); }} />
+      
+      <AdminLoginModal 
+        isOpen={isLoginModalOpen} 
+        onClose={() => setIsLoginModalOpen(false)} 
+        onLogin={() => { 
+            setIsAdmin(true); 
+            setActiveCategory("Todos");
+            addToast("Login realizado!", "success"); 
+        }} 
+      />
+      
       <ProductModal isOpen={isProductModalOpen} onClose={() => setIsProductModalOpen(false)} productToEdit={editingProduct} onSave={(data) => handleCRUD(editingProduct ? 'update' : 'create', data)} />
+      
       <Navbar cartCount={cart.length} onOpenCart={() => setIsCartOpen(true)} isAdmin={isAdmin} onAdminClick={() => setIsLoginModalOpen(true)} onLogout={() => { setIsAdmin(false); addToast("Logout realizado.", "info"); }} />
       <CartDrawer isOpen={isCartOpen} onClose={() => setIsCartOpen(false)} items={cart} onRemove={(idx) => setCart(cart.filter((_, i) => i !== idx))} onCheckout={() => { setCart([]); setIsCartOpen(false); addToast("Compra realizada!", "success"); }} />
       
@@ -299,7 +309,6 @@ export default function App() {
         <AdminDashboard products={products} isDemo={isDemoMode} onCreate={() => { setEditingProduct(null); setIsProductModalOpen(true); }} onEdit={(p) => { setEditingProduct(p); setIsProductModalOpen(true); }} onDelete={(id) => { if(window.confirm("Excluir?")) handleCRUD('delete', id); }} />
       ) : (
         <main>
-          {/* Seções da Loja (Hero, Launch, Shop, Support) - Mantidas iguais */}
           <section className="relative pt-32 pb-20 px-6 bg-white overflow-hidden"><div className="absolute top-0 right-0 w-1/2 h-full bg-gradient-to-l from-gray-50 to-transparent -z-10" /><div className="max-w-7xl mx-auto grid md:grid-cols-2 gap-12 items-center"><div className="space-y-8 animate-fade-in-up z-10"><h2 className="text-5xl md:text-7xl font-bold text-gray-900 leading-[1.05] tracking-tight">Som Puro.<br /><span className="text-transparent bg-clip-text bg-gradient-to-r from-gray-400 to-gray-200">Silêncio Absoluto.</span></h2><p className="text-lg text-gray-500 max-w-md leading-relaxed">A nova geração do Lumina Noise Cancel define novos padrões de imersão.</p><div className="flex gap-4 pt-2"><button onClick={() => document.getElementById('shop').scrollIntoView({behavior: 'smooth'})} className="bg-black text-white px-8 py-4 rounded-full font-bold hover:bg-gray-800 transition-all hover:scale-105 flex items-center gap-2 shadow-xl shadow-gray-200">Comprar Agora <ArrowRight size={18} /></button></div></div><div className="relative group perspective-1000"><img src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1000&q=80" alt="Hero Product" className="rounded-[2.5rem] shadow-2xl w-full object-cover aspect-square hover:scale-[1.02] hover:-rotate-1 transition-transform duration-700 ease-out transform object-center" /></div></div></section>
           
           <section className="py-24 px-6 max-w-7xl mx-auto scroll-mt-24" id="shop">
@@ -307,8 +316,108 @@ export default function App() {
             {isLoading ? (<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">{[1, 2, 3].map(i => (<div key={i} className="h-96 bg-gray-100 rounded-3xl animate-pulse"></div>))}</div>) : (<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-16">{products.map(product => <ProductCard key={product.id} product={product} onAdd={(p) => { setCart([...cart, p]); setIsCartOpen(true); addToast("Adicionado!", "success"); }} />)}</div>)}
           </section>
 
-          <section id="launch" className="py-20 px-6 bg-black text-white"><div className="max-w-7xl mx-auto"><h2 className="text-4xl font-bold mb-4">Lançamentos</h2><p className="text-gray-400">Novidades chegando em breve.</p></div></section>
-          <section id="support" className="py-24 px-6 bg-gray-50"><div className="max-w-7xl mx-auto"><h2 className="text-4xl font-bold mb-6">Suporte</h2><p>Fale conosco em ajuda@nexus.store</p></div></section>
+          {/* NOVA SEÇÃO: LANÇAMENTOS (Visual Dark Premium) */}
+          <section id="launch" className="py-24 px-6 bg-black text-white relative overflow-hidden">
+             {/* Efeitos de Fundo */}
+             <div className="absolute top-0 right-0 w-full h-full bg-gradient-to-b from-gray-900 via-black to-black opacity-80 z-0" />
+             <div className="absolute -top-40 -right-40 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl z-0" />
+             
+             <div className="max-w-7xl mx-auto relative z-10 grid md:grid-cols-2 gap-16 items-center">
+                <div className="space-y-8">
+                   <div>
+                     <span className="text-emerald-500 font-bold tracking-widest uppercase text-xs mb-2 block animate-pulse">Em Breve</span>
+                     <h2 className="text-5xl md:text-6xl font-bold leading-tight mb-4">O futuro do áudio <br/>está chegando.</h2>
+                     <p className="text-gray-400 text-lg max-w-md leading-relaxed">
+                        A série Titanium definirá um novo padrão de clareza e conforto. 
+                        Seja o primeiro a experimentar a revolução.
+                     </p>
+                   </div>
+                   
+                   <div className="bg-white/5 backdrop-blur-sm border border-white/10 p-2 rounded-2xl flex flex-col sm:flex-row gap-2 max-w-lg">
+                      <input 
+                        type="email" 
+                        placeholder="Seu melhor e-mail" 
+                        className="bg-transparent border-none text-white px-4 py-3 w-full focus:outline-none placeholder-gray-500" 
+                      />
+                      <button 
+                        onClick={() => addToast("Obrigado! Você está na lista.", "success")}
+                        className="bg-white text-black px-8 py-3 rounded-xl font-bold hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                      >
+                        Entrar na Lista
+                      </button>
+                   </div>
+                   <p className="text-xs text-gray-600 flex items-center gap-2">
+                     <Lock size={12} /> Seus dados estão seguros conosco.
+                   </p>
+                </div>
+
+                {/* Card "Misterioso" do Produto */}
+                <div className="relative h-[500px] bg-gradient-to-tr from-gray-800 to-gray-900 rounded-[2.5rem] flex items-center justify-center border border-white/10 overflow-hidden group">
+                    <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1629367494173-c78a56567877?auto=format&fit=crop&w=1000&q=80')] bg-cover bg-center opacity-40 group-hover:scale-105 transition-transform duration-1000 grayscale mix-blend-overlay"></div>
+                    <div className="relative text-center z-10 p-8 backdrop-blur-sm bg-black/30 rounded-3xl border border-white/5">
+                        <Lock size={48} className="mx-auto text-emerald-500 mb-6" />
+                        <h3 className="text-2xl font-bold text-white mb-2">PROJECT TITAN</h3>
+                        <p className="text-gray-400 font-mono text-sm tracking-widest uppercase">Confidencial</p>
+                    </div>
+                </div>
+             </div>
+          </section>
+
+          {/* NOVA SEÇÃO: SUPORTE (Grid Limpo) */}
+          <section id="support" className="py-24 px-6 bg-gray-50">
+             <div className="max-w-7xl mx-auto">
+                <div className="text-center mb-16 max-w-2xl mx-auto">
+                   <h2 className="text-4xl font-bold mb-4 text-gray-900">Como podemos ajudar?</h2>
+                   <p className="text-gray-500 text-lg">
+                      Nossa equipe especializada está pronta para resolver qualquer questão sobre sua experiência Nexus.
+                   </p>
+                </div>
+                
+                <div className="grid md:grid-cols-3 gap-8">
+                    {/* Card 1 */}
+                    <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group">
+                        <div className="w-14 h-14 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                          <Package size={28}/>
+                        </div>
+                        <h3 className="font-bold text-xl mb-3 text-gray-900">Rastrear Pedido</h3>
+                        <p className="text-gray-500 mb-6 leading-relaxed">
+                           Acompanhe a entrega dos seus produtos em tempo real desde a saída do nosso centro.
+                        </p>
+                        <button className="text-blue-600 font-bold text-sm hover:underline flex items-center gap-1">
+                          Acessar Rastreio <ChevronRight size={16}/>
+                        </button>
+                    </div>
+
+                    {/* Card 2 */}
+                    <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group">
+                        <div className="w-14 h-14 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                          <ShieldCheck size={28}/>
+                        </div>
+                        <h3 className="font-bold text-xl mb-3 text-gray-900">Garantia e Trocas</h3>
+                        <p className="text-gray-500 mb-6 leading-relaxed">
+                           Política de devolução simplificada de 30 dias e garantia de 1 ano em todos os produtos.
+                        </p>
+                        <button className="text-emerald-600 font-bold text-sm hover:underline flex items-center gap-1">
+                          Iniciar Processo <ChevronRight size={16}/>
+                        </button>
+                    </div>
+
+                    {/* Card 3 */}
+                    <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 group">
+                        <div className="w-14 h-14 bg-purple-50 text-purple-600 rounded-2xl flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
+                          <Mail size={28}/>
+                        </div>
+                        <h3 className="font-bold text-xl mb-3 text-gray-900">Fale Conosco</h3>
+                        <p className="text-gray-500 mb-6 leading-relaxed">
+                           Dúvidas técnicas ou comerciais? Nosso time responde em até 2 horas úteis.
+                        </p>
+                        <a href="mailto:ajuda@nexus.store" className="text-purple-600 font-bold text-sm hover:underline flex items-center gap-1">
+                          ajuda@nexus.store <ChevronRight size={16}/>
+                        </a>
+                    </div>
+                </div>
+             </div>
+          </section>
         </main>
       )}
       <footer className="bg-black border-t border-white/10 py-16 px-6 text-white"><div className="max-w-7xl mx-auto text-center md:text-left"><h2 className="text-2xl font-black mb-2">NEXUS.</h2><p className="text-gray-500 text-sm">© 2025 Nexus Tech Store.</p></div></footer>
